@@ -168,6 +168,16 @@ a.button {
     opacity: 0.25;
 }
 
+// Same breakpoint as useWindowSize() in TypeScriptPlayground (Infima's mobile layout)
+@media (max-width: 996px) {
+    .terminal-navbar {
+        // Hang below the terminal instead of reaching up into its last line
+        top: 100%;
+        bottom: auto;
+        font-size: 0.75em;
+    }
+}
+
 .terminal-output {
     position: absolute;
     top: 0;
@@ -214,7 +224,9 @@ a.button {
     font-family: "JetBrains Mono", monospace;
     font-size: 1em;
     line-height: 1.25em;
-    padding-left: 0;
+    // Keep the input within the one-line collapsed terminal. 1px matches the desktop default, but iOS Safari
+    // defaults to 0.2em top and 0.3em bottom, which made the row taller and pushed the prompt out of view.
+    padding: 1px 0;
     background-color: transparent;
     border: 0;
     outline: none;
