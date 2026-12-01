@@ -1,6 +1,6 @@
 // Copyright 2024 Bloomberg Finance L.P.
 // Distributed under the terms of the Apache 2.0 license.
-import { ColorMode, useColorMode } from "@docusaurus/theme-common";
+import { ColorMode, useColorMode, useWindowSize } from "@docusaurus/theme-common";
 import { Editor, EditorProps, OnChange, OnMount } from "@monaco-editor/react";
 import IconArrow from "@theme/Icon/Arrow";
 import clsx from "clsx";
@@ -94,6 +94,9 @@ export default function TypeScriptPlayground({
     }, []);
 
     const { colorMode } = useColorMode();
+
+    // On narrow screens, give the code the full width: no minimap, and wrap long lines
+    const isMobile = useWindowSize() === "mobile";
 
     const afterMount = useCallback<OnMount>(
         (editor, monaco: Monaco) => {
@@ -254,9 +257,10 @@ export default function TypeScriptPlayground({
                     folding: false,
                     bracketPairColorization: { enabled: false },
                     minimap: {
-                        enabled: true,
+                        enabled: !isMobile,
                         renderCharacters: false,
                     },
+                    wordWrap: isMobile ? "on" : "off",
                 }}
                 onMount={afterMount}
                 onChange={onChange}
