@@ -1142,6 +1142,53 @@ describe("ArgumentScanner", () => {
         });
     });
 
+    describe("single-character flag names and empty inline values", () => {
+        type Positional = string[];
+        type Flags = {
+            readonly x?: string;
+            readonly name?: string;
+        };
+
+        const parameters: TypedCommandParameters<Flags, Positional, CommandContext> = {
+            flags: {
+                x: { kind: "parsed", brief: "x", parse: String, optional: true },
+                name: { kind: "parsed", brief: "name", parse: String, optional: true },
+            },
+            aliases: { n: "name" },
+            positional: { kind: "array", parameter: { brief: "args", parse: String } },
+        };
+
+        it("parses single-character flag names", async () => {
+            await testArgumentScannerParse<Flags, Positional>({
+                parameters,
+                config: defaultScannerConfig,
+                inputs: ["--x", "1"],
+                expected: { success: true, arguments: [{ x: "1", name: void 0 }] },
+            });
+            await testArgumentScannerParse<Flags, Positional>({
+                parameters,
+                config: defaultScannerConfig,
+                inputs: ["--x=1"],
+                expected: { success: true, arguments: [{ x: "1", name: void 0 }] },
+            });
+        });
+
+        it("parses empty value after equals sign", async () => {
+            await testArgumentScannerParse<Flags, Positional>({
+                parameters,
+                config: defaultScannerConfig,
+                inputs: ["--name="],
+                expected: { success: true, arguments: [{ x: void 0, name: "" }] },
+            });
+            await testArgumentScannerParse<Flags, Positional>({
+                parameters,
+                config: defaultScannerConfig,
+                inputs: ["-n="],
+                expected: { success: true, arguments: [{ x: void 0, name: "" }] },
+            });
+        });
+    });
+
     describe("flags with names of Object.prototype properties", () => {
         type Positional = [];
         type Flags = {
