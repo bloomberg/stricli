@@ -26,29 +26,32 @@ Part of the difficulty with setting up auto completion is getting it installed i
 
 ```
 USAGE
-  @stricli/auto-complete install [--shell bash] targetCmd autcCmd
-  @stricli/auto-complete uninstall [--shell bash] targetCmd
+  @stricli/auto-complete install [--bash command] [--fish command] <targetCommand>
+  @stricli/auto-complete uninstall [--bash] [--fish] <targetCommand>
   @stricli/auto-complete --help
   @stricli/auto-complete --version
 
 Manage auto-complete command installations for shells
 
 FLAGS
-  -h --help     Print this help information and exit
+  -h --help     Print help information and exit
   -v --version  Print version information and exit
 
 COMMANDS
-  install    Installs target command with autocompletion for a given shell type
-  uninstall  Uninstalls target command for a given shell type
+  install    Installs autocomplete support for target command on all provided shell types
+  uninstall  Uninstalls autocomplete support for target command on all selected shell types
 ```
 
-This command allows you to configure your shell to run a secondary `autcCmd` command whenever auto completion is requested for the `targetCmd` command.
+This command allows you to configure your shell to run a secondary completion command whenever auto completion is requested for the `targetCommand` command. Each shell is only configured if it is detected as the current shell (via the `SHELL` environment variable).
 
-:::caution
+### Supported Shells
 
-At this time, the only shell that `@stricli/auto-complete` supports is `bash`. Support for other shells is planned for the future.
+| Shell  | Install location                                                                   |
+| ------ | ---------------------------------------------------------------------------------- |
+| `bash` | Block appended to `~/.bashrc`                                                      |
+| `fish` | `$XDG_CONFIG_HOME/fish/completions/<targetCommand>.fish` (defaults to `~/.config`) |
 
-:::
+The completion command is invoked with the target command and the inputs the user has already typed, followed by the partial input to complete (`<completionCmd> <targetCommand> ...inputs <partial>`). For `bash`, the partial input is omitted when the cursor follows a space, so the `COMP_LINE` environment variable is used to detect whether a new input is being started. For `fish`, the partial input is always passed (as an empty string when the cursor follows a space), so the same completion command works for both shells. If no completions are proposed, both shells fall back to completing file paths.
 
 ### Adding a Built-In `install` Command
 

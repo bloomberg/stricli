@@ -247,8 +247,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("${command}", { bash: "${autcCommand}" }),
-        uninstall: buildUninstallCommand("${command}", { bash: true }),
+        install: buildInstallCommand("${command}", { bash: "${autcCommand}", fish: "${autcCommand}" }),
+        uninstall: buildUninstallCommand("${command}", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
