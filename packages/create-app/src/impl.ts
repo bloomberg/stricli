@@ -162,7 +162,7 @@ export default async function (this: LocalContext, flags: CreateProjectFlags, di
         } else {
             packageJson = addPostinstallScript(
                 packageJson,
-                `npx @stricli/auto-complete@latest install ${commandName} --bash ${bashCommandName}`,
+                `npx @stricli/auto-complete@latest install ${commandName} --bash ${bashCommandName} --fish ${bashCommandName}`,
             );
         }
         await writeFile("src/context.ts", localContextWithAutoCompleteText);
