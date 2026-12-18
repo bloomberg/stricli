@@ -17,13 +17,15 @@ Global flags:
 
 Global flags are defined with the `globalFlags` option of `buildApplication`, using the same structure as the `flags` and `aliases` of command parameters. As there is no implementation function to infer the types from, the type of the parsed global flags **must be provided explicitly** as the second type argument. This type is used to check the flag definitions in the same way as command parameters. TypeScript cannot infer only some type arguments, so the context type must also be provided (use `CommandContext` if the application does not have a custom context).
 
+The type of the global flags must be declared with a `type` alias rather than an `interface`. Interfaces do not have an implicit index signature, so they do not satisfy the `BaseFlags` constraint and TypeScript reports an error (`Index signature for type 'string' is missing`).
+
 ```ts
 import { buildApplication, type CommandContext } from "@stricli/core";
 
-export interface GlobalFlags {
+export type GlobalFlags = {
     readonly profile?: string;
     readonly verbose: boolean;
-}
+};
 
 const app = buildApplication<CommandContext, GlobalFlags>(root, {
     name: "cli",
