@@ -63,6 +63,7 @@ export function complete<CONTEXT extends CommandContext>({
                 const completions = await proposeCompletionsForApplication({
                     root: app.root,
                     integrations: app.integrations,
+                    globalFlags: app.globalFlags,
                     scannerConfig: app.config.scanner,
                     completionConfig: config,
                     text: args.text,

@@ -65,3 +65,7 @@ await run(app, process.argv.slice(2), { process, user });
 ```
 
 In this example, imagine that you store user information in the user's local environment. You can fetch that information and store it in the context for use in any/all of your commands.
+
+## Context from Global Flags
+
+If the application defines [global flags](./argument-parsing/global-flags.mdx), Stricli adds their parsed values to the command context as `this.globalFlags`, whether the context is static or built with `forCommand`. The values are also provided to `forCommand` as `globalFlags`, so that they can be used to build richer context (ex: loading the configuration for a `--profile`).

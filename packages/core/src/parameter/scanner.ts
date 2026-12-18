@@ -20,7 +20,14 @@ import type {
 import { looseBooleanParser } from "./parser/boolean";
 import { numberParser } from "./parser/number";
 import type { BaseArgs, PositionalParameter } from "./positional/types";
-import type { AvailableAlias, BaseFlags, CommandParameters, ParsedParameter, TypedCommandParameters } from "./types";
+import type {
+    AvailableAlias,
+    BaseFlags,
+    CommandParameters,
+    GlobalFlagParameters,
+    ParsedParameter,
+    TypedCommandParameters,
+} from "./types";
 
 /**
  * Abstract class that all internal argument scanner errors extend from.
@@ -62,7 +69,10 @@ export function formatMessageForArgumentScannerError(
     return error.message;
 }
 
-function resolveAllowedNegationForFlags<CONTEXT extends CommandContext>(
+/**
+ * @internal
+ */
+export function resolveAllowedNegationForFlags<CONTEXT extends CommandContext>(
     flags: ReadonlyMap<InternalFlagName, FlagParameter<CONTEXT>>,
 ): ReadonlySet<InternalFlagName> {
     const allowsNegation = new Set<InternalFlagName>();
@@ -1088,4 +1098,174 @@ export function listAllRouteNamesAndAliasesForScan(
         }
         return [routeName];
     });
+}
+
+/**
+ * Classification of a single input with respect to a set of flags, without parsing any values.
+ * Every classification includes the external name of the (first) flag that the input refers to.
+ * @internal
+ */
+export type FlagInputClassification =
+    | {
+          /**
+           * Input fully specifies a flag (niladic flag, negated flag, or flag with an inline value).
+           */
+          readonly kind: "complete";
+          readonly externalFlagName: ExternalFlagName;
+      }
+    | {
+          /**
+           * Input specifies a flag that expects its value to be the next input.
+           */
+          readonly kind: "expects-value";
+          readonly externalFlagName: ExternalFlagName;
+          /**
+           * Whether the flag is a parsed flag that uses an empty string as its value if no input is provided.
+           */
+          readonly inferEmpty: boolean;
+      }
+    | {
+          /**
+           * Input is a batch of aliases (ex: `-vf`) where only some of the aliases refer to these flags.
+           * All of the claimed aliases refer to niladic flags, so they can be safely separated from the rest.
+           */
+          readonly kind: "split";
+          readonly externalFlagName: ExternalFlagName;
+          /**
+           * Batch of aliases (ex: `-v`) that refer to these flags.
+           */
+          readonly claimed: string;
+          /**
+           * Batch of the remaining aliases (ex: `-f`) that do not refer to these flags, in their original order.
+           */
+          readonly remainder: string;
+      }
+    | {
+          /**
+           * Input is a batch of aliases (ex: `-pf`) where only some of the aliases refer to these flags, and at least one
+           * of those expects a value. Flags that expect a value are not allowed in batches, so this input is invalid.
+           * `externalFlagName` is the name of the first flag in the batch that expects a value.
+           */
+          readonly kind: "invalid-batch";
+          readonly externalFlagName: ExternalFlagName;
+      };
+
+/**
+ * Returns `true` if the input has the syntax of a flag name or alias (ex: `--flag`, `-f`), regardless of whether that flag exists.
+ * @internal
+ */
+export function isFlagLikeInput(input: string): boolean {
+    return /^--?[a-z]/i.test(input);
+}
+
+/**
+ * Returns `true` if the application defines at least one global flag.
+ * @internal
+ */
+export function hasGlobalFlags(globalFlags: GlobalFlagParameters | undefined): globalFlags is GlobalFlagParameters {
+    return !!globalFlags && Object.keys(globalFlags.flags).length > 0;
+}
+
+/**
+ * Builds a function that classifies individual inputs against the provided flags.
+ * Inputs that do not refer to any of these flags (including unknown flags) are classified as `undefined`.
+ * @internal
+ */
+export function buildFlagInputClassifier(
+    parameters: GlobalFlagParameters,
+    config: ScannerConfiguration,
+): (input: string) => FlagInputClassification | undefined {
+    const flags = new Map<InternalFlagName, FlagParameter<CommandContext>>(
+        Object.entries(parameters.flags) as [InternalFlagName, FlagParameter<CommandContext>][],
+    );
+    const aliases = new Map<AvailableAlias, InternalFlagName>(
+        Object.entries(parameters.aliases) as [AvailableAlias, InternalFlagName][],
+    );
+    const allowsNegation = resolveAllowedNegationForFlags(flags);
+    const resolvedAliases = resolveAliases(flags, aliases, config.caseStyle);
+    const external = (namedFlag: NamedFlag<FlagParameter<CommandContext>>): ExternalFlagName =>
+        asExternal(namedFlag[0], config.caseStyle);
+    function splitAliasBatch(input: string): FlagInputClassification | undefined {
+        const shorthandMatch = FLAG_SHORTHAND_PATTERN.exec(input);
+        if (!shorthandMatch) {
+            return;
+        }
+        let firstClaimed: NamedFlag<FlagParameter<CommandContext>> | undefined;
+        let claimed = "";
+        let remainder = "";
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        for (const alias of shorthandMatch[1]!) {
+            const namedFlag = resolvedAliases.get(alias as AvailableAlias);
+            if (!namedFlag) {
+                remainder += alias;
+            } else if (isNiladic(namedFlag)) {
+                firstClaimed ??= namedFlag;
+                claimed += alias;
+            } else {
+                // Flags that expect a value cannot be part of a batch, see `UnsatisfiedFlagError` in the argument scanner.
+                return { kind: "invalid-batch", externalFlagName: external(namedFlag) };
+            }
+        }
+        if (!firstClaimed) {
+            return;
+        }
+        return {
+            kind: "split",
+            externalFlagName: external(firstClaimed),
+            claimed: `-${claimed}`,
+            remainder: `-${remainder}`,
+        };
+    }
+    return (input) => {
+        try {
+            const flagInput = findFlagByArgumentWithInput(input, flags, allowsNegation, resolvedAliases, config);
+            if (flagInput) {
+                return { kind: "complete", externalFlagName: external(flagInput[0]) };
+            }
+        } catch (exc) {
+            if (exc instanceof InvalidNegatedFlagSyntaxError) {
+                // Input refers to one of these flags, so it is claimed here and the error is reported when parsing.
+                return { kind: "complete", externalFlagName: exc.externalFlagName as ExternalFlagName };
+            }
+            return;
+        }
+        let nextFlags: readonly NamedFlag<FlagParameter<CommandContext>>[];
+        try {
+            nextFlags = findFlagsByArgument(input, flags, allowsNegation, resolvedAliases, config);
+        } catch {
+            return splitAliasBatch(input);
+        }
+        const [firstFlag] = nextFlags;
+        if (!firstFlag) {
+            return;
+        }
+        if (nextFlags.length === 1 && !isNiladic(firstFlag)) {
+            return {
+                kind: "expects-value",
+                externalFlagName: external(firstFlag),
+                inferEmpty: firstFlag[1].kind === "parsed" && Boolean(firstFlag[1].inferEmpty),
+            };
+        }
+        return { kind: "complete", externalFlagName: external(firstFlag) };
+    };
+}
+
+/**
+ * Builds a function that returns `true` if the external flag name (without leading dashes) would be matched to any
+ * of the provided flags during scanning, including negated names of the flags in `allowsNegation`.
+ * @internal
+ */
+export function buildFlagNameMatcher<F>(
+    flags: ReadonlyMap<InternalFlagName, F>,
+    allowsNegation: ReadonlySet<InternalFlagName>,
+    config: ScannerConfiguration,
+): (externalFlagName: string) => boolean {
+    return (externalFlagName) => {
+        try {
+            findInternalFlagMatch(externalFlagName as ExternalFlagName, flags, allowsNegation, config);
+            return true;
+        } catch {
+            return false;
+        }
+    };
 }

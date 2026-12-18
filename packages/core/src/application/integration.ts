@@ -5,7 +5,7 @@ import type { CommandContext, StricliDynamicCommandContext } from "../context";
 import { ExitCode } from "../exit-code";
 import type { AdditionalFlagDocumentation } from "../parameter/flag/formatting";
 import type { ArgumentCompletion, InternalFlagName } from "../parameter/scanner";
-import type { AvailableAlias } from "../parameter/types";
+import type { AvailableAlias, BaseFlags } from "../parameter/types";
 import { CommandSymbol } from "../routing/command/types";
 import type { AdditionalFlag, RouteScanResult } from "../routing/scanner";
 import type { RoutingTarget } from "../routing/types";
@@ -70,17 +70,28 @@ export type CommandHook<
     ARGS extends CommandHookArguments<CONTEXT> = CommandHookArguments<CONTEXT>,
 > = (this: CONTEXT, args: ARGS) => Awaitable<void>;
 
+/**
+ * Arguments provided to command lifecycle hooks, which run after the global flags have been parsed.
+ */
+export type CommandLifecycleHookArguments<CONTEXT extends CommandContext> = CommandHookArguments<CONTEXT> & {
+    /**
+     * Parsed values of the application's global flags.
+     * Will be an empty object if the application does not define any global flags.
+     */
+    readonly globalFlags: BaseFlags;
+};
+
 type CommandHooks<CONTEXT extends CommandContext> = {
     /**
      * This hook is called when a command is about to be executed.
      * Note that this hook will not be called if no command is run (for example, if the user only requested help text).
      */
-    "command:start"?: CommandHook<CONTEXT, CommandHookArguments<CONTEXT>>;
+    "command:start"?: CommandHook<CONTEXT, CommandLifecycleHookArguments<CONTEXT>>;
     /**
      * This hook is called after a command has finished executing, and includes the exit code of the command.
      * Note that this hook will not be called if no command is run (for example, if the user only requested help text).
      */
-    "command:end"?: CommandHook<CONTEXT, CommandHookArguments<CONTEXT> & { readonly exitCode: number }>;
+    "command:end"?: CommandHook<CONTEXT, CommandLifecycleHookArguments<CONTEXT> & { readonly exitCode: number }>;
 };
 
 /**

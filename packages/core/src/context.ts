@@ -2,6 +2,7 @@
 // Distributed under the terms of the Apache 2.0 license.
 
 import { looseBooleanParser } from "./parameter/parser/boolean";
+import type { BaseFlags, NoGlobalFlags } from "./parameter/types";
 import type { Command } from "./routing/command/types";
 import type { RouteScanResult } from "./routing/scanner";
 import type { Awaitable } from "./util/types";
@@ -86,34 +87,93 @@ export interface ApplicationContext extends CommandContext {
 }
 
 /**
+ * Context property that Stricli provides to every command of an application that defines global flags.
+ * Include this in the type of `this` for a command implementation to access the parsed global flags.
+ *
+ * @example
+ * ```ts
+ * function impl(this: CommandContext & GlobalFlagsContext<{ readonly verbose: boolean }>, flags: {}) {
+ *     if (this.globalFlags.verbose) {
+ *         // ...
+ *     }
+ * }
+ * ```
+ */
+export interface GlobalFlagsContext<GLOBAL_FLAGS extends BaseFlags> {
+    /**
+     * Parsed values of the application's global flags.
+     * Added by Stricli to the command context, overriding any existing property with the same name.
+     */
+    readonly globalFlags: GLOBAL_FLAGS;
+}
+
+/**
+ * The context that is available to the commands of an application with the given global flags.
+ * If the application does not define any global flags, this is just the provided context.
+ */
+export type CommandContextWithGlobalFlags<CONTEXT extends CommandContext, GLOBAL_FLAGS extends BaseFlags> = [
+    keyof GLOBAL_FLAGS,
+] extends [never]
+    ? CONTEXT
+    : CONTEXT & GlobalFlagsContext<GLOBAL_FLAGS>;
+
+/**
  * Contextual information about the current command.
  */
-export type CommandInfo<CONTEXT extends CommandContext = CommandContext> = RouteScanResult<CONTEXT> & {
+export type CommandInfo<
+    CONTEXT extends CommandContext = CommandContext,
+    GLOBAL_FLAGS extends BaseFlags = NoGlobalFlags,
+> = RouteScanResult<CONTEXT> & {
     /**
      * The target that was found by the scanner for the given inputs.
      * When provided as part of CommandInfo, this will always be a command.
      */
     readonly target: Command<CONTEXT>;
-};
+} & CommandInfoGlobalFlags<GLOBAL_FLAGS>;
+
+/**
+ * Global flags portion of {@link CommandInfo}.
+ * The property is optional for applications without global flags, so that existing code that builds a
+ * `CommandInfo` (ex: integrations calling `forCommand`) does not need to provide it.
+ */
+export type CommandInfoGlobalFlags<GLOBAL_FLAGS extends BaseFlags> = [keyof GLOBAL_FLAGS] extends [never]
+    ? {
+          /**
+           * Parsed values of the application's global flags.
+           * When Stricli calls `forCommand`, this is always provided (as an empty object if the application does not
+           * define any global flags). It may be `undefined` when an integration calls `forCommand` directly.
+           */
+          readonly globalFlags?: GLOBAL_FLAGS;
+      }
+    : {
+          /**
+           * Parsed values of the application's global flags.
+           */
+          readonly globalFlags: GLOBAL_FLAGS;
+      };
 
 /**
  * Function to build a generic CommandContext given the current command information.
  */
-export type StricliCommandContextBuilder<CONTEXT extends CommandContext> = (
-    info: CommandInfo<CONTEXT>,
-) => Awaitable<CONTEXT>;
+export type StricliCommandContextBuilder<
+    CONTEXT extends CommandContext,
+    GLOBAL_FLAGS extends BaseFlags = NoGlobalFlags,
+> = (info: CommandInfo<CONTEXT, GLOBAL_FLAGS>) => Awaitable<CONTEXT>;
 
 /**
  * Dynamic context for command that contains either the generic CommandContext or simply the more limited
  * ApplicationContext and a method that builds a specific instance of the generic CommandContext.
  */
-export type StricliDynamicCommandContext<CONTEXT extends CommandContext> = ApplicationContext &
+export type StricliDynamicCommandContext<
+    CONTEXT extends CommandContext,
+    GLOBAL_FLAGS extends BaseFlags = NoGlobalFlags,
+> = ApplicationContext &
     (
         | CONTEXT
         | {
               /**
                * Method to build specific CommandContext instance for the current command.
                */
-              readonly forCommand: StricliCommandContextBuilder<CONTEXT>;
+              readonly forCommand: StricliCommandContextBuilder<CONTEXT, GLOBAL_FLAGS>;
           }
     );

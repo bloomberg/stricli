@@ -1,0 +1,44 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`global flags > help text > includes global flags section for command 1`] = `
+"USAGE
+  cli deploy [--force] <target>
+  cli deploy --help
+
+Deploy the application
+
+FLAGS
+  -f [--force]  Force deployment                [default = false]
+  -h  --help    Print help information and exit
+
+ARGUMENTS
+  target  Deployment target
+
+GLOBAL FLAGS
+  -p [--profile]  Profile override
+     [--verbose]  Verbose output   [default = false]
+     [--region]   Region           [us|eu]
+"
+`;
+
+exports[`global flags > help text > includes global flags section for route map 1`] = `
+"USAGE
+  cli deploy [--force] <target>
+  cli config get ...
+  cli --help
+
+Root route map
+
+FLAGS
+  -h --help  Print help information and exit
+
+COMMANDS
+  deploy  Deploy the application
+  config  Manage configuration
+
+GLOBAL FLAGS
+  -p [--profile]  Profile override
+     [--verbose]  Verbose output   [default = false]
+     [--region]   Region           [us|eu]
+"
+`;

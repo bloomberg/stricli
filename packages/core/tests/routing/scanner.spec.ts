@@ -9,19 +9,27 @@ import {
     type AdditionalFlag,
     type RouteNotFoundError,
     type RouteScanResult,
+    type GlobalFlagScan,
 } from "../../src/routing/scanner";
+// eslint-disable-next-line no-restricted-imports
+import type { GlobalFlagParameters } from "../../src/parameter/types";
 
 function confirmRouteScanResult(
     args: Parameters<typeof buildRouteScanner<AdditionalFlag, CommandContext>>,
     inputs: readonly string[],
-    expected: ReturnType<RouteScanner<AdditionalFlag, CommandContext>["finish"]>,
+    expected: Omit<ReturnType<RouteScanner<AdditionalFlag, CommandContext>["finish"]>, "globalFlagScan"> & {
+        readonly globalFlagScan?: Partial<GlobalFlagScan>;
+    },
 ): void {
     const scanner = buildRouteScanner(...args);
     for (const input of inputs) {
         scanner.next(input);
     }
     const result = scanner.finish();
-    expect(result).to.deep.equal(expected);
+    expect(result).to.deep.equal({
+        ...expected,
+        globalFlagScan: { inputs: [], errors: [], state: "accepting", ...expected.globalFlagScan },
+    });
 }
 
 function confirmRouteScanError(
@@ -265,6 +273,7 @@ describe("RouteScanner", () => {
                         ...commonExpectedResult,
                         activeFlag: undefined,
                         unprocessedInputs: ["--", "--help"],
+                        globalFlagScan: { state: "escaped" },
                     },
                 );
             });
@@ -285,6 +294,7 @@ describe("RouteScanner", () => {
                         ...commonExpectedResult,
                         activeFlag: undefined,
                         unprocessedInputs: ["--", "--helpAll"],
+                        globalFlagScan: { state: "escaped" },
                     },
                 );
             });
@@ -305,6 +315,7 @@ describe("RouteScanner", () => {
                         ...commonExpectedResult,
                         activeFlag: helpFlag,
                         unprocessedInputs: ["--"],
+                        globalFlagScan: { state: "escaped" },
                     },
                 );
             });
@@ -1233,6 +1244,335 @@ describe("RouteScanner", () => {
                 prefix: ["cli", "alternate"],
                 unprocessedInputs: [],
                 aliases: { original: [], "convert-camel-to-kebab": [] },
+            });
+        });
+    });
+
+    describe("with global flags", () => {
+        const command = buildCommand({
+            loader: async () => {
+                return {
+                    default: (flags: { readonly force: boolean }, ...args: string[]) => {},
+                };
+            },
+            parameters: {
+                flags: { force: { kind: "boolean", brief: "" } },
+                positional: { kind: "array", parameter: { brief: "", parse: String } },
+            },
+            docs: { brief: "" },
+        });
+        const nestedRouteMap = buildRouteMap({
+            routes: { command },
+            docs: { brief: "" },
+        });
+        const routeMap = buildRouteMap({
+            routes: { nested: nestedRouteMap },
+            docs: { brief: "" },
+        });
+        const globalFlags: GlobalFlagParameters = {
+            flags: {
+                profile: { kind: "parsed", parse: String, brief: "", optional: true },
+                verbose: { kind: "boolean", brief: "", default: false },
+                count: { kind: "counter", brief: "" },
+            },
+            aliases: { p: "profile", v: "verbose", c: "count" },
+        };
+        const commonExpectedResult = {
+            target: command,
+            prefix: ["cli", "nested", "command"],
+            aliases: { original: [], "convert-camel-to-kebab": [] },
+            activeFlag: undefined,
+        };
+
+        function scan(inputs: readonly string[], scannerConfig: ScannerConfiguration = defaultScannerConfig) {
+            const scanner = buildRouteScanner(routeMap, scannerConfig, ["cli"], defaultFlags, globalFlags);
+            for (const input of inputs) {
+                scanner.next(input);
+            }
+            return scanner.finish();
+        }
+
+        it("extracts global flags before route names", () => {
+            confirmRouteScanResult(
+                [routeMap, defaultScannerConfig, ["cli"], defaultFlags, globalFlags],
+                ["--profile", "prod", "--verbose", "nested", "command", "arg"],
+                {
+                    ...commonExpectedResult,
+                    unprocessedInputs: ["arg"],
+                    globalFlagScan: { inputs: ["--profile", "prod", "--verbose"] },
+                },
+            );
+        });
+
+        it("extracts global flags between route names", () => {
+            confirmRouteScanResult(
+                [routeMap, defaultScannerConfig, ["cli"], defaultFlags, globalFlags],
+                ["nested", "-p", "prod", "command", "arg"],
+                {
+                    ...commonExpectedResult,
+                    unprocessedInputs: ["arg"],
+                    globalFlagScan: { inputs: ["-p", "prod"] },
+                },
+            );
+        });
+
+        it("extracts global flags after command, leaving command flags and arguments", () => {
+            confirmRouteScanResult(
+                [routeMap, defaultScannerConfig, ["cli"], defaultFlags, globalFlags],
+                ["nested", "command", "--force", "a", "--profile=prod", "b", "-vc", "--noVerbose", "c"],
+                {
+                    ...commonExpectedResult,
+                    unprocessedInputs: ["--force", "a", "b", "c"],
+                    globalFlagScan: { inputs: ["--profile=prod", "-vc", "--noVerbose"] },
+                },
+            );
+        });
+
+        it("does not consume flag-like input as value of global flag", () => {
+            confirmRouteScanResult(
+                [routeMap, defaultScannerConfig, ["cli"], defaultFlags, globalFlags],
+                ["nested", "command", "--profile", "--force", "--profile", "-5"],
+                {
+                    ...commonExpectedResult,
+                    unprocessedInputs: ["--force"],
+                    globalFlagScan: { inputs: ["--profile", "--profile", "-5"] },
+                },
+            );
+        });
+
+        it("reports when global flag is awaiting value", () => {
+            const result = scan(["nested", "command", "--profile"]);
+            expect(result.globalFlagScan.state).to.equal("awaiting-value");
+            expect(result.globalFlagScan.inputs).to.deep.equal(["--profile"]);
+        });
+
+        it("leaves mixed alias groups for the command", () => {
+            const result = scan(["nested", "command", "-pf"]);
+            expect(result.unprocessedInputs).to.deep.equal(["-pf"]);
+            expect(result.globalFlagScan.inputs).to.deep.equal([]);
+        });
+
+        it("leaves unknown flags for the command", () => {
+            const result = scan(["nested", "command", "--unknown", "--profiles=x"]);
+            expect(result.unprocessedInputs).to.deep.equal(["--unknown", "--profiles=x"]);
+            expect(result.globalFlagScan.inputs).to.deep.equal([]);
+        });
+
+        it("claims negated global flag with value so the error is reported", () => {
+            const result = scan(["nested", "command", "--noVerbose=x"]);
+            expect(result.globalFlagScan.inputs).to.deep.equal(["--noVerbose=x"]);
+        });
+
+        it("stops extracting global flags after argument escape sequence", () => {
+            const result = scan(["nested", "command", "--verbose", "--", "--profile", "x"], {
+                ...defaultScannerConfig,
+                allowArgumentEscapeSequence: true,
+            });
+            expect(result.unprocessedInputs).to.deep.equal(["--", "--profile", "x"]);
+            expect(result.globalFlagScan.inputs).to.deep.equal(["--verbose"]);
+            expect(result.globalFlagScan.state).to.equal("escaped");
+        });
+
+        it("does not consume argument escape sequence as value of global flag", () => {
+            const result = scan(["nested", "command", "--profile", "--", "x"], {
+                ...defaultScannerConfig,
+                allowArgumentEscapeSequence: true,
+            });
+            expect(result.unprocessedInputs).to.deep.equal(["--", "x"]);
+            expect(result.globalFlagScan.inputs).to.deep.equal(["--profile"]);
+            expect(result.globalFlagScan.state).to.equal("escaped");
+        });
+
+        it("separates niladic global aliases from mixed alias groups", () => {
+            const result = scan(["nested", "command", "-fv", "a"]);
+            expect(result.unprocessedInputs).to.deep.equal(["-f", "a"]);
+            expect(result.globalFlagScan.inputs).to.deep.equal(["-v"]);
+        });
+
+        it("stops extracting global flags after additional flag is active", () => {
+            const result = scan(["--profile", "a", "nested", "--help", "--profile", "b"]);
+            expect(result.activeFlag).to.equal(helpFlag);
+            expect(result.target).to.equal(nestedRouteMap);
+            expect(result.unprocessedInputs).to.deep.equal(["--profile", "b"]);
+            expect(result.globalFlagScan.inputs).to.deep.equal(["--profile", "a"]);
+        });
+
+        it("extracts kebab-case global flags with allow-kebab-for-camel", () => {
+            const kebabGlobalFlags: GlobalFlagParameters = {
+                flags: { dryRun: { kind: "boolean", brief: "" } },
+                aliases: {},
+            };
+            const scanner = buildRouteScanner(
+                routeMap,
+                { ...defaultScannerConfig, caseStyle: "allow-kebab-for-camel" },
+                ["cli"],
+                defaultFlags,
+                kebabGlobalFlags,
+            );
+            for (const input of ["nested", "--dry-run", "command", "--no-dry-run"]) {
+                scanner.next(input);
+            }
+            const result = scanner.finish();
+            expect(result.globalFlagScan.inputs).to.deep.equal(["--dry-run", "--no-dry-run"]);
+            expect(result.target).to.equal(command);
+        });
+
+        it("ignores global flags without any flags defined", () => {
+            const scanner = buildRouteScanner(routeMap, defaultScannerConfig, ["cli"], defaultFlags, {
+                flags: {},
+                aliases: {},
+            });
+            for (const input of ["nested", "command", "--verbose"]) {
+                scanner.next(input);
+            }
+            const result = scanner.finish();
+            expect(result.unprocessedInputs).to.deep.equal(["--verbose"]);
+            expect(result.globalFlagScan.inputs).to.deep.equal([]);
+        });
+
+        it("reports mixed alias groups with global aliases that expect a value", () => {
+            const result = scan(["nested", "command", "-fp", "x"]);
+            expect(result.unprocessedInputs).to.deep.equal(["-fp", "x"]);
+            expect(result.globalFlagScan.inputs).to.deep.equal([]);
+            expect(result.globalFlagScan.errors.map((error) => (error as Error).message)).to.deep.equal([
+                "Expected input for flag --profile",
+            ]);
+        });
+
+        describe("with command flags that expect a value", () => {
+            const valueCommand = buildCommand({
+                loader: async () => {
+                    return {
+                        default: (flags: { readonly name?: string; readonly tag?: string }, ...args: string[]) => {},
+                    };
+                },
+                parameters: {
+                    flags: {
+                        name: { kind: "parsed", parse: String, brief: "", optional: true },
+                        tag: { kind: "parsed", parse: String, brief: "", optional: true, inferEmpty: true },
+                    },
+                    aliases: { n: "name" },
+                    positional: { kind: "array", parameter: { brief: "", parse: String } },
+                },
+                docs: { brief: "" },
+            });
+            const valueRouteMap = buildRouteMap({
+                routes: { cmd: valueCommand, other: command },
+                docs: { brief: "" },
+            });
+            const defaultValueRouteMap = buildRouteMap({
+                routes: { cmd: valueCommand, other: command },
+                defaultCommand: "cmd",
+                docs: { brief: "" },
+            });
+
+            const configlessCommandRouteMap = buildRouteMap({
+                routes: {
+                    cmd: buildCommand({
+                        loader: async () => ({ default: (_: {}, ...args: string[]) => {} }),
+                        parameters: { positional: { kind: "array", parameter: { brief: "", parse: String } } },
+                        docs: { brief: "" },
+                    }),
+                },
+                docs: { brief: "" },
+            });
+
+            function scanTarget(target: Parameters<typeof buildRouteScanner>[0], inputs: readonly string[]) {
+                const scanner = buildRouteScanner(target, defaultScannerConfig, ["cli"], defaultFlags, globalFlags);
+                for (const input of inputs) {
+                    scanner.next(input);
+                }
+                return scanner.finish();
+            }
+
+            function errorMessages(result: ReturnType<typeof scanTarget>): readonly string[] {
+                return result.globalFlagScan.errors.map((error) => (error as Error).message);
+            }
+
+            it("reports global flag between command flag and its value", () => {
+                const result = scanTarget(valueRouteMap, ["cmd", "--name", "--profile=dev", "a"]);
+                expect(result.unprocessedInputs).to.deep.equal(["--name", "a"]);
+                expect(result.globalFlagScan.inputs).to.deep.equal(["--profile=dev"]);
+                expect(errorMessages(result)).to.deep.equal([
+                    "Expected input for flag --name but encountered --profile instead",
+                ]);
+            });
+
+            it("reports global alias between command alias and its value", () => {
+                const result = scanTarget(valueRouteMap, ["cmd", "-n", "-v", "a"]);
+                expect(result.unprocessedInputs).to.deep.equal(["-n", "a"]);
+                expect(errorMessages(result)).to.deep.equal([
+                    "Expected input for flag --name but encountered --verbose instead",
+                ]);
+            });
+
+            it("reports global alias split from batch between command flag and its value", () => {
+                const result = scanTarget(valueRouteMap, ["cmd", "--name", "-vn", "a"]);
+                expect(result.globalFlagScan.inputs).to.deep.equal(["-v"]);
+                expect(errorMessages(result)).to.deep.equal([
+                    "Expected input for flag --name but encountered --verbose instead",
+                ]);
+            });
+
+            it("does not report global flag after command flag value", () => {
+                const result = scanTarget(valueRouteMap, ["cmd", "--name", "a", "--verbose", "b"]);
+                expect(result.unprocessedInputs).to.deep.equal(["--name", "a", "b"]);
+                expect(result.globalFlagScan.inputs).to.deep.equal(["--verbose"]);
+                expect(errorMessages(result)).to.deep.equal([]);
+            });
+
+            it("does not report global flag after command flag with inline value", () => {
+                const result = scanTarget(valueRouteMap, ["cmd", "--name=a", "--verbose"]);
+                expect(errorMessages(result)).to.deep.equal([]);
+            });
+
+            it("does not report global flag after command flag that infers empty value", () => {
+                const result = scanTarget(valueRouteMap, ["cmd", "--tag", "--verbose", "a"]);
+                expect(result.unprocessedInputs).to.deep.equal(["--tag", "a"]);
+                expect(errorMessages(result)).to.deep.equal([]);
+            });
+
+            it("leaves unknown flags after command flag for the command", () => {
+                const result = scanTarget(valueRouteMap, ["cmd", "--name", "--unknown", "--verbose", "a"]);
+                expect(result.unprocessedInputs).to.deep.equal(["--name", "--unknown", "a"]);
+                expect(errorMessages(result)).to.deep.equal([]);
+            });
+
+            it("tracks command flags of default command", () => {
+                const result = scanTarget(defaultValueRouteMap, ["--name", "--verbose", "a"]);
+                expect(result.target).to.equal(valueCommand);
+                expect(errorMessages(result)).to.deep.equal([
+                    "Expected input for flag --name but encountered --verbose instead",
+                ]);
+            });
+
+            it("tracks command flags of root command", () => {
+                const result = scanTarget(valueCommand, ["--name", "--verbose", "a"]);
+                expect(errorMessages(result)).to.deep.equal([
+                    "Expected input for flag --name but encountered --verbose instead",
+                ]);
+            });
+
+            it("tracks command flags of commands without flags", () => {
+                const result = scanTarget(configlessCommandRouteMap, ["cmd", "a", "--verbose"]);
+                expect(result.unprocessedInputs).to.deep.equal(["a"]);
+                expect(errorMessages(result)).to.deep.equal([]);
+            });
+
+            it("does not track command flags after argument escape sequence", () => {
+                const scanner = buildRouteScanner(
+                    valueRouteMap,
+                    { ...defaultScannerConfig, allowArgumentEscapeSequence: true },
+                    ["cli"],
+                    defaultFlags,
+                    globalFlags,
+                );
+                for (const input of ["cmd", "--", "--name", "--verbose"]) {
+                    scanner.next(input);
+                }
+                const result = scanner.finish();
+                expect(result.unprocessedInputs).to.deep.equal(["--", "--name", "--verbose"]);
+                expect(result.globalFlagScan.errors).to.deep.equal([]);
             });
         });
     });

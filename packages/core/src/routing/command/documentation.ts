@@ -2,6 +2,7 @@
 // Distributed under the terms of the Apache 2.0 license.
 import {
     formatDocumentationForFlagParameters,
+    generateGlobalFlagHelpLines,
     generateUsageLinesForAdditionalFlags,
 } from "../../parameter/flag/formatting";
 import { formatUsageLineForParameters } from "../../parameter/formatting";
@@ -84,4 +85,5 @@ export function* generateCommandHelpLines(
             yield `  ${line}`;
         }
     }
+    yield* generateGlobalFlagHelpLines(args);
 }

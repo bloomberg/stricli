@@ -47,7 +47,7 @@ function* asNegationFlagNames(flagName: string): Generator<string> {
     yield convertKebabCaseToCamelCase(`no-${flagName}`);
 }
 
-function checkForNegationCollisions(flags: Record<string, FlagParameter<CommandContext>>): void {
+export function checkForNegationCollisions(flags: Record<string, FlagParameter<CommandContext>>): void {
     const flagNames = new Set(Object.keys(flags));
     const flagsAllowingNegation = Object.entries(flags).filter(([, flag]) => flag.kind === "boolean" && !flag.optional);
     for (const [internalFlagName] of flagsAllowingNegation) {
@@ -61,7 +61,7 @@ function checkForNegationCollisions(flags: Record<string, FlagParameter<CommandC
     }
 }
 
-function checkForInvalidVariadicSeparators(flags: Record<string, FlagParameter<CommandContext>>): void {
+export function checkForInvalidVariadicSeparators(flags: Record<string, FlagParameter<CommandContext>>): void {
     for (const [internalFlagName, flag] of Object.entries(flags)) {
         if ("variadic" in flag && typeof flag.variadic === "string") {
             if (flag.variadic.length < 1) {

@@ -42,7 +42,7 @@ function* iterateAllCommands(
  * If no locale specified, uses the defaultLocale from the application configuration.
  */
 export function generateHelpTextForAllCommands(
-    { root, defaultText, config, integrations }: Application<CommandContext>,
+    { root, defaultText, config, integrations, globalFlags }: Application<CommandContext>,
     locale?: string,
 ): readonly DocumentedCommand[] {
     let text = defaultText;
@@ -76,6 +76,7 @@ export function generateHelpTextForAllCommands(
                 includeArgumentEscapeSequenceFlag: config.scanner.allowArgumentEscapeSequence,
                 includeHidden: false,
                 aliases,
+                globalFlags,
                 text,
                 ansiColor: false,
             }),

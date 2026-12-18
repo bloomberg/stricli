@@ -8,6 +8,7 @@ import type { HelpFormattingArguments } from "../types";
 import type { RouteMapRoutes } from "./builder";
 import {
     formatDocumentationForFlagParameters,
+    generateGlobalFlagHelpLines,
     generateUsageLinesForAdditionalFlags,
 } from "../../parameter/flag/formatting";
 
@@ -120,4 +121,5 @@ export function* generateRouteMapHelpLines<CONTEXT extends CommandContext>(
     for (const line of formattedRows) {
         yield `  ${line}`;
     }
+    yield* generateGlobalFlagHelpLines(args);
 }

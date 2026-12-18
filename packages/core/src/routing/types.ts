@@ -3,6 +3,7 @@
 import type { CommandContext } from "../context";
 import type { AdditionalFlagDocumentation } from "../parameter/flag/formatting";
 import type { UsageFormattingArguments } from "../parameter/formatting";
+import type { GlobalFlagParameters } from "../parameter/types";
 import type { DocumentationText } from "../text";
 import type { Command } from "./command/types";
 import type { RouteMap } from "./route-map/types";
@@ -13,6 +14,10 @@ export interface HelpFormattingArguments extends UsageFormattingArguments {
     readonly includeArgumentEscapeSequenceFlag: boolean;
     readonly includeHidden: boolean;
     readonly aliases?: readonly string[];
+    /**
+     * Global flags of the application, which are documented in a separate section.
+     */
+    readonly globalFlags?: GlobalFlagParameters;
 }
 
 export interface DocumentedTarget {

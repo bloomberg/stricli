@@ -3,10 +3,20 @@
 import type { DisplayCaseStyle, ScannerConfiguration } from "../config";
 import type { CommandContext } from "../context";
 import type { AdditionalFlagDocumentation } from "../parameter/flag/formatting";
-import { findFlagsByArgument, resolveAliases, type InternalFlagName } from "../parameter/scanner";
-import type { AvailableAlias } from "../parameter/types";
+import {
+    buildFlagInputClassifier,
+    findFlagsByArgument,
+    hasGlobalFlags,
+    isFlagLikeInput,
+    resolveAliases,
+    UnsatisfiedFlagError,
+    type ArgumentScannerError,
+    type FlagInputClassification,
+    type InternalFlagName,
+} from "../parameter/scanner";
+import type { AvailableAlias, GlobalFlagParameters } from "../parameter/types";
 import { convertKebabCaseToCamelCase } from "../util/case-style";
-import { CommandSymbol } from "./command/types";
+import { CommandSymbol, type Command } from "./command/types";
 import { RouteMapSymbol, type RouteMap } from "./route-map/types";
 import type { RoutingTarget } from "./types";
 
@@ -57,6 +67,30 @@ export type AdditionalFlag = AdditionalFlagDocumentation & {
 };
 
 /**
+ * Results of scanning for global flags during route scanning.
+ * @internal
+ */
+export interface GlobalFlagScan {
+    /**
+     * Raw inputs that were claimed by global flags (including their values), in the order they were provided.
+     * These inputs are not included in `unprocessedInputs`.
+     */
+    readonly inputs: readonly string[];
+    /**
+     * Errors for inputs that could not be scanned correctly due to global flags, which should be reported if a
+     * command is run. For example, a global flag that is passed between a command flag and its value.
+     */
+    readonly errors: readonly ArgumentScannerError[];
+    /**
+     * State of global flag scanning after the last input.
+     * - `accepting`: global flags can be specified in the next input.
+     * - `awaiting-value`: the last input was a global flag that expects its value to be the next input.
+     * - `escaped`: the argument escape sequence (`--`) was found, so no further inputs are global flags.
+     */
+    readonly state: "accepting" | "awaiting-value" | "escaped";
+}
+
+/**
  * @internal
  */
 export type InternalRouteScanResult<
@@ -64,6 +98,7 @@ export type InternalRouteScanResult<
     CONTEXT extends CommandContext,
 > = RouteScanResult<CONTEXT> & {
     readonly activeFlag?: FLAG;
+    readonly globalFlagScan: GlobalFlagScan;
 };
 
 /**
@@ -90,9 +125,36 @@ export function buildRouteScanner<FLAG extends AdditionalFlag, CONTEXT extends C
     config: ScannerConfiguration,
     startingPrefix: readonly string[],
     additionalFlags: readonly FLAG[],
+    globalFlags?: GlobalFlagParameters,
 ): RouteScanner<FLAG, CONTEXT> {
     const prefix = [...startingPrefix];
     const unprocessedInputs: string[] = [];
+    const globalFlagInputs: string[] = [];
+    const globalFlagErrors: ArgumentScannerError[] = [];
+    const classifyGlobalFlagInput = hasGlobalFlags(globalFlags)
+        ? buildFlagInputClassifier(globalFlags, config)
+        : undefined;
+    let globalFlagExpectsValue = false;
+
+    // When there are global flags, track whether the last input was a command flag that expects a value, so that a
+    // global flag between a command flag and its value is reported instead of silently shifting the value.
+    // Route scanning only ever reaches a single command, so its classifier is built once on first use.
+    let classifyCommandFlagInput: ((input: string) => FlagInputClassification | undefined) | undefined;
+    let pendingCommandFlag: Extract<FlagInputClassification, { kind: "expects-value" }> | undefined;
+    function trackCommandFlagInput(command: Command<CONTEXT>, input: string): void {
+        if (!classifyGlobalFlagInput || treatInputsAsArguments) {
+            return;
+        }
+        if (pendingCommandFlag && !isFlagLikeInput(input)) {
+            // Input is the value of the pending command flag.
+            pendingCommandFlag = void 0;
+            return;
+        }
+        const { flags = {}, aliases = {} } = command.parameters;
+        classifyCommandFlagInput ??= buildFlagInputClassifier({ flags, aliases }, config);
+        const classification = classifyCommandFlagInput(input);
+        pendingCommandFlag = classification?.kind === "expects-value" ? classification : void 0;
+    }
 
     const flags = new Map<InternalFlagName, FLAG>();
     for (const additionalFlag of additionalFlags) {
@@ -126,6 +188,43 @@ export function buildRouteScanner<FLAG extends AdditionalFlag, CONTEXT extends C
                 return;
             }
 
+            // Once an additional flag (ex: `--help` or `--complete`) is active, all remaining inputs are left unprocessed.
+            if (!treatInputsAsArguments && !activeFlag && classifyGlobalFlagInput) {
+                if (globalFlagExpectsValue) {
+                    globalFlagExpectsValue = false;
+                    // Flag-like inputs are never consumed as values of global flags, use `--flag=value` syntax instead.
+                    // If the global flag still needed a value, the error will be reported when the global flags are parsed.
+                    if (!isFlagLikeInput(input)) {
+                        globalFlagInputs.push(input);
+                        return;
+                    }
+                }
+                const classification = classifyGlobalFlagInput(input);
+                if (classification?.kind === "invalid-batch") {
+                    // Input is left for the command, but this error is reported first.
+                    globalFlagErrors.push(new UnsatisfiedFlagError(classification.externalFlagName));
+                } else if (classification && pendingCommandFlag) {
+                    if (!pendingCommandFlag.inferEmpty) {
+                        globalFlagErrors.push(
+                            new UnsatisfiedFlagError(
+                                pendingCommandFlag.externalFlagName,
+                                classification.externalFlagName,
+                            ),
+                        );
+                    }
+                    pendingCommandFlag = void 0;
+                }
+                if (classification?.kind === "split") {
+                    // Global aliases are separated from the batch, the remaining aliases are processed as usual.
+                    globalFlagInputs.push(classification.claimed);
+                    input = classification.remainder;
+                } else if (classification && classification.kind !== "invalid-batch") {
+                    globalFlagInputs.push(input);
+                    globalFlagExpectsValue = classification.kind === "expects-value";
+                    return;
+                }
+            }
+
             if (!treatInputsAsArguments && !activeFlag) {
                 try {
                     const nextFlags = findFlagsByArgument(input, flags, new Set(), resolvedAliases, config);
@@ -146,12 +245,16 @@ export function buildRouteScanner<FLAG extends AdditionalFlag, CONTEXT extends C
             }
 
             if (target || treatInputsAsArguments) {
+                if (!activeFlag && current.kind === CommandSymbol) {
+                    trackCommandFlagInput(current, input);
+                }
                 unprocessedInputs.push(input);
                 return;
             }
 
             if (current.kind === CommandSymbol) {
                 target = current;
+                trackCommandFlagInput(current, input);
                 unprocessedInputs.push(input);
                 return;
             }
@@ -172,6 +275,7 @@ export function buildRouteScanner<FLAG extends AdditionalFlag, CONTEXT extends C
                 if (defaultCommand) {
                     parent = [current, ""];
                     current = defaultCommand;
+                    trackCommandFlagInput(defaultCommand, input);
                     return;
                 }
                 return { input, routeMap: current };
@@ -202,6 +306,11 @@ export function buildRouteScanner<FLAG extends AdditionalFlag, CONTEXT extends C
                 prefix,
                 aliases,
                 activeFlag,
+                globalFlagScan: {
+                    inputs: globalFlagInputs,
+                    errors: globalFlagErrors,
+                    state: treatInputsAsArguments ? "escaped" : globalFlagExpectsValue ? "awaiting-value" : "accepting",
+                },
             };
         },
     };

@@ -3,11 +3,18 @@
 import { runApplication } from "./application/run";
 import type { Application } from "./application/types";
 import type { CommandContext, StricliDynamicCommandContext } from "./context";
+import type { BaseFlags, NoGlobalFlags } from "./parameter/types";
 
 export { buildApplication } from "./application/builder";
+export type { GlobalFlagsConfiguration } from "./application/builder";
 export { generateHelpTextForAllCommands } from "./application/documentation";
 export type { DocumentedCommand } from "./application/documentation";
-export type { ApplicationFlagFunction, LifecycleHooks, StricliIntegration } from "./application/integration";
+export type {
+    ApplicationFlagFunction,
+    CommandLifecycleHookArguments,
+    LifecycleHooks,
+    StricliIntegration,
+} from "./application/integration";
 export { complete } from "./application/integrations/complete";
 export type { CompleteIntegrationConfiguration } from "./application/integrations/complete";
 export { help } from "./application/integrations/help";
@@ -30,8 +37,11 @@ export type {
 export type {
     ApplicationContext,
     CommandContext,
+    CommandContextWithGlobalFlags,
     CommandInfo,
+    CommandInfoGlobalFlags,
     EnvironmentVariableName,
+    GlobalFlagsContext,
     StricliCommandContextBuilder,
     StricliDynamicCommandContext,
     StricliProcess,
@@ -59,7 +69,9 @@ export {
 export type {
     Aliases,
     BaseFlags,
+    GlobalFlagParameters,
     InputParser,
+    NoGlobalFlags,
     TypedCommandFlagParameters,
     TypedCommandParameters,
     TypedCommandPositionalParameters,
@@ -79,10 +91,10 @@ export type {
     DocumentationKeywords,
 } from "./text";
 
-export async function run<CONTEXT extends CommandContext>(
-    app: Application<CONTEXT>,
+export async function run<CONTEXT extends CommandContext, GLOBAL_FLAGS extends BaseFlags = NoGlobalFlags>(
+    app: Application<CONTEXT, GLOBAL_FLAGS>,
     inputs: readonly string[],
-    context: StricliDynamicCommandContext<CONTEXT>,
+    context: StricliDynamicCommandContext<CONTEXT, GLOBAL_FLAGS>,
 ): Promise<void> {
     const exitCode = await runApplication(app, inputs, context);
 

@@ -65,6 +65,7 @@ export function help<CONTEXT extends CommandContext>({
                         includeHidden,
                         config: formatting,
                         aliases: result.aliases[formatting.caseStyle],
+                        globalFlags: app.globalFlags,
                         text,
                         ansiColor: ansiColorByStream.stdout,
                     }),

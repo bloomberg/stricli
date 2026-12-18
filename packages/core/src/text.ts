@@ -58,6 +58,12 @@ export interface DocumentationHeaders {
      * Defaults to `"ARGUMENTS"`.
      */
     readonly arguments: string;
+    /**
+     * Header for help text section that lists all global flags of the application.
+     *
+     * Defaults to `"GLOBAL FLAGS"`.
+     */
+    readonly globalFlags?: string;
 }
 
 /**
@@ -268,6 +274,7 @@ export const text_en: ApplicationText = {
         commands: "COMMANDS",
         flags: "FLAGS",
         arguments: "ARGUMENTS",
+        globalFlags: "GLOBAL FLAGS",
     },
     keywords: {
         default: "default =",

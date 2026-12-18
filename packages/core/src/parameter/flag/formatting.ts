@@ -175,3 +175,28 @@ export function* generateUsageLinesForAdditionalFlags(
         }
     }
 }
+
+/**
+ * Generates the lines for the global flags section of the help text, including the header.
+ * No lines are generated if there are no visible global flags.
+ * @internal
+ */
+export function* generateGlobalFlagHelpLines(args: Omit<HelpFormattingArguments, "prefix">): Generator<string> {
+    if (!args.globalFlags) {
+        return;
+    }
+    const lines = formatDocumentationForFlagParameters(args.globalFlags.flags, args.globalFlags.aliases, {
+        ...args,
+        additionalFlags: [],
+        includeArgumentEscapeSequenceFlag: false,
+    });
+    if (lines.length === 0) {
+        return;
+    }
+    const header = args.text.headers.globalFlags ?? "GLOBAL FLAGS";
+    yield "";
+    yield args.ansiColor ? `\x1B[4m${header}\x1B[24m` : header;
+    for (const line of lines) {
+        yield `  ${line}`;
+    }
+}

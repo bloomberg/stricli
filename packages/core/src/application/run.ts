@@ -2,22 +2,24 @@
 // Distributed under the terms of the Apache 2.0 license.
 import type { CommandContext, StricliDynamicCommandContext } from "../context";
 import { ExitCode } from "../exit-code";
-import { listAllRouteNamesAndAliasesForScan } from "../parameter/scanner";
+import { hasGlobalFlags, listAllRouteNamesAndAliasesForScan } from "../parameter/scanner";
 import { runCommand } from "../routing/command/run";
 import { RouteMapSymbol } from "../routing/route-map/types";
 import { buildRouteScanner, type RouteNotFoundError } from "../routing/scanner";
 import { shouldUseAnsiColorForStreams, type ApplicationText } from "../text";
 import { filterClosestAlternatives } from "../util/distance";
+import type { BaseFlags, NoGlobalFlags } from "../parameter/types";
+import { injectGlobalFlagsForIntegration, parseGlobalFlags, withGlobalFlags } from "./global-flags";
 import { gatherAdditionalFlagsFromIntegrations, runHook } from "./integration";
 import type { Application } from "./types";
 
 /**
  * Run application with given arguments and asynchronously return exit code.
  */
-export async function runApplication<CONTEXT extends CommandContext>(
-    app: Application<CONTEXT>,
+export async function runApplication<CONTEXT extends CommandContext, GLOBAL_FLAGS extends BaseFlags = NoGlobalFlags>(
+    app: Application<CONTEXT, GLOBAL_FLAGS>,
     rawInputs: readonly string[],
-    context: StricliDynamicCommandContext<CONTEXT>,
+    context: StricliDynamicCommandContext<CONTEXT, GLOBAL_FLAGS>,
 ): Promise<number> {
     const ansiColorByStream = shouldUseAnsiColorForStreams(context.process, app.config.documentation);
     let text = app.defaultText;
@@ -59,17 +61,23 @@ export async function runApplication<CONTEXT extends CommandContext>(
     return exitCode;
 }
 
-async function scanInputsAndRunTarget<CONTEXT extends CommandContext>(
-    app: Application<CONTEXT>,
+async function scanInputsAndRunTarget<CONTEXT extends CommandContext, GLOBAL_FLAGS extends BaseFlags>(
+    app: Application<CONTEXT, GLOBAL_FLAGS>,
     rawInputs: readonly string[],
-    context: StricliDynamicCommandContext<CONTEXT>,
+    context: StricliDynamicCommandContext<CONTEXT, GLOBAL_FLAGS>,
     text: ApplicationText,
     ansiColorByStream: Record<"stdout" | "stderr", boolean>,
 ): Promise<number> {
     const additionalFlags = gatherAdditionalFlagsFromIntegrations(app.integrations);
 
     const inputs = rawInputs.slice();
-    const scanner = buildRouteScanner(app.root, app.config.scanner, [app.config.name], additionalFlags);
+    const scanner = buildRouteScanner(
+        app.root,
+        app.config.scanner,
+        [app.config.name],
+        additionalFlags,
+        app.globalFlags,
+    );
     let error: RouteNotFoundError<CONTEXT> | undefined;
     while (inputs.length > 0 && !error) {
         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -97,7 +105,7 @@ async function scanInputsAndRunTarget<CONTEXT extends CommandContext>(
         return ExitCode.UnknownCommand;
     }
     // eslint-disable-next-line prefer-const
-    let { activeFlag, ...result } = scanner.finish();
+    let { activeFlag, globalFlagScan, ...result } = scanner.finish();
 
     if (activeFlag || result.target.kind === RouteMapSymbol) {
         if (!activeFlag) {
@@ -109,7 +117,13 @@ async function scanInputsAndRunTarget<CONTEXT extends CommandContext>(
                 additionalFlagsForTarget = additionalFlagsForTarget.filter((flag) => flag.global);
             }
             try {
-                await activeFlag.run.call(context, app, {
+                const integrationContext = injectGlobalFlagsForIntegration(
+                    context,
+                    app.globalFlags,
+                    globalFlagScan,
+                    app.config.scanner,
+                );
+                await activeFlag.run.call(integrationContext, app, {
                     text,
                     ansiColorByStream,
                     result,
@@ -130,12 +144,28 @@ async function scanInputsAndRunTarget<CONTEXT extends CommandContext>(
         return ExitCode.Success;
     }
 
+    let globalFlags = {} as GLOBAL_FLAGS;
+    if (hasGlobalFlags(app.globalFlags)) {
+        const globalFlagsResult = await parseGlobalFlags(app.globalFlags, globalFlagScan, app.config.scanner, context);
+        if (!globalFlagsResult.success) {
+            for (const error of globalFlagsResult.errors) {
+                const errorMessage = text.exceptionWhileParsingArguments(error, ansiColorByStream.stderr);
+                context.process.stderr.write(
+                    ansiColorByStream.stderr ? `\x1B[1m\x1B[31m${errorMessage}\x1B[39m\x1B[22m\n` : `${errorMessage}\n`,
+                );
+            }
+            return ExitCode.InvalidArgument;
+        }
+        globalFlags = globalFlagsResult.flags as GLOBAL_FLAGS;
+    }
+
     let commandContext: CONTEXT;
     if ("forCommand" in context) {
         try {
             commandContext = await context.forCommand({
                 ...result,
                 target: result.target,
+                globalFlags,
             });
         } catch (exc) {
             const errorMessage = text.exceptionWhileLoadingCommandContext(exc, ansiColorByStream.stderr);
@@ -147,11 +177,13 @@ async function scanInputsAndRunTarget<CONTEXT extends CommandContext>(
     } else {
         commandContext = context;
     }
+    commandContext = withGlobalFlags(commandContext, app.globalFlags, globalFlags);
 
     const hookStartExitCode = await runHook(app.integrations, "command:start", commandContext, {
         text,
         ansiColorByStream,
         result,
+        globalFlags,
     });
     if (typeof hookStartExitCode === "number") {
         return hookStartExitCode;
@@ -170,6 +202,7 @@ async function scanInputsAndRunTarget<CONTEXT extends CommandContext>(
         text,
         ansiColorByStream,
         result,
+        globalFlags,
         exitCode,
     });
     if (typeof hookEndExitCode === "number") {

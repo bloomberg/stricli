@@ -1,0 +1,118 @@
+---
+sidebar_position: 3
+---
+
+# Global Flags
+
+Some flags apply to every command in an application rather than to a single command. Common examples are flags that select a profile, project, or environment (ex: `cli --profile prod storage list` or `cli --context staging get pods`). Stricli supports these as **global flags**, which are declared once when building the application.
+
+Global flags:
+
+-   can be passed anywhere in the inputs, before, between, or after route names (`cli --profile prod deploy` and `cli deploy --profile prod` are equivalent)
+-   support every [flag type](./flags.mdx#types), including aliases, defaults, optional and variadic flags
+-   are documented in a separate `GLOBAL FLAGS` section of the help text for every route
+-   are included in [shell auto-complete](../shell-autocomplete.mdx) proposals (for route maps, only once the partial input starts with `-`, so that route names are not crowded out)
+
+## Defining Global Flags
+
+Global flags are defined with the `globalFlags` option of `buildApplication`, using the same structure as the `flags` and `aliases` of command parameters. As there is no implementation function to infer the types from, the type of the parsed global flags **must be provided explicitly** as the second type argument. This type is used to check the flag definitions in the same way as command parameters. TypeScript cannot infer only some type arguments, so the context type must also be provided (use `CommandContext` if the application does not have a custom context).
+
+```ts
+import { buildApplication, type CommandContext } from "@stricli/core";
+
+export interface GlobalFlags {
+    readonly profile?: string;
+    readonly verbose: boolean;
+}
+
+const app = buildApplication<CommandContext, GlobalFlags>(root, {
+    name: "cli",
+    globalFlags: {
+        flags: {
+            profile: {
+                kind: "parsed",
+                parse: String,
+                brief: "Profile override for this command run",
+                placeholder: "name",
+                optional: true,
+            },
+            verbose: {
+                kind: "boolean",
+                brief: "Print verbose output",
+                default: false,
+            },
+        },
+        aliases: { p: "profile" },
+    },
+});
+```
+
+## Accessing Global Flags
+
+Global flags are not added to the `flags` argument of the command implementations, as the `flags` argument is checked against the command's own flag definitions and commands are defined independently of the application that they are part of. Instead, Stricli adds the parsed values to the [command context](../isolated-context.mdx) as `globalFlags`. Use `GlobalFlagsContext` in the type of `this` to access them:
+
+```ts
+import type { CommandContext, GlobalFlagsContext } from "@stricli/core";
+import type { GlobalFlags } from "./app";
+
+export default function (this: CommandContext & GlobalFlagsContext<GlobalFlags>, flags: {}) {
+    if (this.globalFlags.verbose) {
+        this.process.stdout.write(`Using profile ${this.globalFlags.profile ?? "default"}\n`);
+    }
+}
+```
+
+No changes are needed to the context passed to `run`, Stricli provides `globalFlags` to the command whether the context is static or built with `forCommand`. The context is not modified, so the same context object can be reused across runs. The application is type checked against its commands, so a command that expects `GlobalFlagsContext<GlobalFlags>` can only be part of an application with compatible global flags.
+
+The values are also available to the `parse` and `proposeCompletions` functions of command parameters (as they are invoked with the command context) and as `this.globalFlags` in the `command:start` and `command:end` [lifecycle hooks](../integrations/index.mdx#lifecycle-hooks) of integrations, which also receive them as an argument.
+
+:::note[Arrow functions do not bind `this`]
+
+`this` is only bound for functions declared with `function` (or method syntax in `buildCommand({ func() { ... } })`), not for arrow functions.
+
+:::
+
+### Building Context from Global Flags
+
+The parsed values are also provided to the `forCommand` function of the context as `globalFlags`. This is useful when a global flag should be turned into something richer than its parsed value, such as the configuration of the selected profile:
+
+```ts
+interface AppContext extends CommandContext {
+    readonly config: Config;
+}
+
+await run(app, process.argv.slice(2), {
+    process,
+    async forCommand({ globalFlags }) {
+        return { process, config: await loadConfig(globalFlags.profile ?? "default") };
+    },
+});
+```
+
+If the context returned by `forCommand` already has a `globalFlags` property, it is overridden by the parsed global flags in the context provided to the command.
+
+:::info[Parsing happens before the command context is loaded]
+
+As the global flags are used to build the command context, they are parsed beforehand. This means that the `parse` and `proposeCompletions` functions of global flags are invoked with the application context (the object passed to `run`) as `this`, not the command context.
+
+Global flags are also parsed when proposing [shell auto-complete](../shell-autocomplete.mdx) completions for a command, so that they can be provided to the command context. Avoid side effects in the `parse` functions of global flags. If the global flags are invalid, no completions are proposed for the command.
+
+:::
+
+## Scanning Behavior
+
+Global flags are extracted from the inputs while the route is being scanned, and all remaining inputs are passed to the command as usual. There are a few rules to be aware of:
+
+-   Global flag names and aliases cannot conflict with the flags of any command or [integration](../integrations/index.mdx) in the application. This is checked when the application is built and an error is thrown for any conflict.
+-   An input that looks like a flag (starts with `-` followed by a letter) is never used as the value of a global flag. Use the `--flag=value` syntax to pass such a value (ex: `--profile=-dev`).
+-   A global flag that expects a value always uses the next input as its value, even if that input is a route name. For example, `cli --profile deploy` sets the profile to `deploy` and targets the root route map (printing its help text), rather than running the `deploy` command.
+-   A global flag cannot be passed between a command flag and its value, as the global flag would otherwise shift the inputs that follow it. For example, `cli tag --name --verbose v1` fails with `Expected input for flag --name but encountered --verbose instead`, just like it would if `--verbose` was a flag of the command. Use `cli tag --name v1 --verbose` or `cli tag --name=v1 --verbose` instead.
+-   Aliases for global `boolean` and `counter` flags can be batched with command aliases. For example, if `-v` is a global alias and `-f` is a command alias, `-vf` is equivalent to `-v -f`. Flags that expect a value cannot be part of a batch, so `-pf` (where `-p` is a global alias for a flag that expects a value) fails with `Expected input for flag --profile`.
+-   When [`scanner.allowArgumentEscapeSequence`](../configuration.mdx#argument-escape-sequence) is enabled, inputs after `--` are never treated as global flags.
+-   Global flags are only parsed when a command is run, so invalid or missing global flags do not prevent printing help text.
+
+## Integrations
+
+[Integrations](../integrations/index.mdx) are not aware of the type of the global flags of the application. If an integration flag calls `forCommand` without providing `globalFlags`, Stricli parses the global flags that were passed before the integration flag and provides them automatically. If these global flags are invalid, `forCommand` will throw the parsing error. Integrations that need to parse other inputs (ex: the `--complete` integration) can provide `globalFlags` explicitly. In both cases, the context returned by `forCommand` includes `globalFlags`, just like the context provided to commands. If the context passed to `run` does not have `forCommand`, integrations receive it unchanged.
+
+For applications without global flags, `globalFlags` is optional in `CommandInfo`, so existing code that calls `forCommand` does not need to change.

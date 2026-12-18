@@ -110,3 +110,17 @@ export interface CommandParameters {
     readonly aliases?: Aliases<string>;
     readonly positional?: PositionalParameters;
 }
+
+/**
+ * Type of the parsed global flags for an application that does not define any global flags.
+ */
+export type NoGlobalFlags = Readonly<Record<never, never>>;
+
+/**
+ * Definitions for all global flags of an application, which are available to every command.
+ * This is the untyped version of {@link TypedCommandFlagParameters} used internally after the types are checked.
+ */
+export interface GlobalFlagParameters {
+    readonly flags: FlagParameters;
+    readonly aliases: Aliases<string>;
+}
