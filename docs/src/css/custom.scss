@@ -54,7 +54,8 @@
 
 .hero-title {
     @extend .hero-font-title;
-    font-size: 6em;
+    // Shrink on very narrow screens so each half of "stri / cli" still fits on one line
+    font-size: min(6em, 25vw);
     // background: linear-gradient(var(--ifm-hero-text-color), var(--ifm-color-primary));
     background: linear-gradient(var(--ifm-color-primary), var(--ifm-hero-text-color));
     background-clip: text;
