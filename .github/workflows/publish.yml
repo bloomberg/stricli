@@ -15,19 +15,19 @@ jobs:
             contents: write # needed to push changes and edit releases
             id-token: write # needed for provenance data generation
         steps:
-            - uses: actions/checkout@v6
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   fetch-depth: 0
                   fetch-tags: true
 
-            - uses: actions/setup-node@v6
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: package.json
                   cache: "npm"
                   registry-url: "https://registry.npmjs.org/"
 
             - run: npm ci
-            - uses: nrwl/nx-set-shas@v5
+            - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
 
             - run: echo "LATEST_VERSION=$(npm view @stricli/core --json | jq -r '.version')" >> $GITHUB_ENV
             - run: echo "RELEASE_VERSION=$(npm pkg get version --workspaces | jq -r '.["@stricli/core"]')" >> $GITHUB_ENV
