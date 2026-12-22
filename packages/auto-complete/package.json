@@ -21,9 +21,10 @@
     "scripts": {
         "format": "prettier --config ../../.prettierrc -w .",
         "format:check": "prettier --config ../../.prettierrc -c .",
-        "lint": "eslint src",
-        "lint:fix": "eslint src --fix",
+        "lint": "eslint src tests",
+        "lint:fix": "eslint src tests --fix",
         "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest --run",
         "build": "tsup --silent",
         "prepublishOnly": "npm run build"
     },

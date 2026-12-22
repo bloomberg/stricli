@@ -337,8 +337,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("test-cli", { bash: "__test-cli_bash_complete" }),
-        uninstall: buildUninstallCommand("test-cli", { bash: true }),
+        install: buildInstallCommand("test-cli", { bash: "__test-cli_bash_complete", fish: "__test-cli_bash_complete" }),
+        uninstall: buildUninstallCommand("test-cli", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -616,8 +616,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("test", { bash: "__test_bash_complete" }),
-        uninstall: buildUninstallCommand("test", { bash: true }),
+        install: buildInstallCommand("test", { bash: "__test_bash_complete", fish: "__test_bash_complete" }),
+        uninstall: buildUninstallCommand("test", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -895,8 +895,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("@org/test-cli", { bash: "__@org/test-cli_bash_complete" }),
-        uninstall: buildUninstallCommand("@org/test-cli", { bash: true }),
+        install: buildInstallCommand("@org/test-cli", { bash: "__@org/test-cli_bash_complete", fish: "__@org/test-cli_bash_complete" }),
+        uninstall: buildUninstallCommand("@org/test-cli", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -1174,8 +1174,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("test-cli", { bash: "__test-cli_bash_complete" }),
-        uninstall: buildUninstallCommand("test-cli", { bash: true }),
+        install: buildInstallCommand("test-cli", { bash: "__test-cli_bash_complete", fish: "__test-cli_bash_complete" }),
+        uninstall: buildUninstallCommand("test-cli", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -1453,8 +1453,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("test", { bash: "__test_bash_complete" }),
-        uninstall: buildUninstallCommand("test", { bash: true }),
+        install: buildInstallCommand("test", { bash: "__test_bash_complete", fish: "__test_bash_complete" }),
+        uninstall: buildUninstallCommand("test", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -1976,8 +1976,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("test-cli", { bash: "__test-cli_bash_complete" }),
-        uninstall: buildUninstallCommand("test-cli", { bash: true }),
+        install: buildInstallCommand("test-cli", { bash: "__test-cli_bash_complete", fish: "__test-cli_bash_complete" }),
+        uninstall: buildUninstallCommand("test-cli", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -2256,8 +2256,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("test", { bash: "__test_bash_complete" }),
-        uninstall: buildUninstallCommand("test", { bash: true }),
+        install: buildInstallCommand("test", { bash: "__test_bash_complete", fish: "__test_bash_complete" }),
+        uninstall: buildUninstallCommand("test", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -2536,8 +2536,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("@org/test-cli", { bash: "__@org/test-cli_bash_complete" }),
-        uninstall: buildUninstallCommand("@org/test-cli", { bash: true }),
+        install: buildInstallCommand("@org/test-cli", { bash: "__@org/test-cli_bash_complete", fish: "__@org/test-cli_bash_complete" }),
+        uninstall: buildUninstallCommand("@org/test-cli", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -2816,8 +2816,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("test-cli", { bash: "__test-cli_bash_complete" }),
-        uninstall: buildUninstallCommand("test-cli", { bash: true }),
+        install: buildInstallCommand("test-cli", { bash: "__test-cli_bash_complete", fish: "__test-cli_bash_complete" }),
+        uninstall: buildUninstallCommand("test-cli", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -3096,8 +3096,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("test", { bash: "__test_bash_complete" }),
-        uninstall: buildUninstallCommand("test", { bash: true }),
+        install: buildInstallCommand("test", { bash: "__test_bash_complete", fish: "__test_bash_complete" }),
+        uninstall: buildUninstallCommand("test", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -3373,8 +3373,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("node-version-test", { bash: "__node-version-test_bash_complete" }),
-        uninstall: buildUninstallCommand("node-version-test", { bash: true }),
+        install: buildInstallCommand("node-version-test", { bash: "__node-version-test_bash_complete", fish: "__node-version-test_bash_complete" }),
+        uninstall: buildUninstallCommand("node-version-test", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -3653,8 +3653,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("node-version-test", { bash: "__node-version-test_bash_complete" }),
-        uninstall: buildUninstallCommand("node-version-test", { bash: true }),
+        install: buildInstallCommand("node-version-test", { bash: "__node-version-test_bash_complete", fish: "__node-version-test_bash_complete" }),
+        uninstall: buildUninstallCommand("node-version-test", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -3933,8 +3933,8 @@ const routes = buildRouteMap({
     routes: {
         subdir: subdirCommand,
         nested: nestedRoutes,
-        install: buildInstallCommand("node-version-test", { bash: "__node-version-test_bash_complete" }),
-        uninstall: buildUninstallCommand("node-version-test", { bash: true }),
+        install: buildInstallCommand("node-version-test", { bash: "__node-version-test_bash_complete", fish: "__node-version-test_bash_complete" }),
+        uninstall: buildUninstallCommand("node-version-test", { bash: true, fish: true }),
     },
     docs: {
         brief: description,
@@ -4354,7 +4354,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install test-cli --bash __test-cli_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install test-cli --bash __test-cli_bash_complete --fish __test-cli_bash_complete"
   },
   "tsup": {
     "entry": [
@@ -4559,7 +4559,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install test --bash __test_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install test --bash __test_bash_complete --fish __test_bash_complete"
   },
   "tsup": {
     "entry": [
@@ -4764,7 +4764,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install @org/test-cli --bash __@org/test-cli_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install @org/test-cli --bash __@org/test-cli_bash_complete --fish __@org/test-cli_bash_complete"
   },
   "tsup": {
     "entry": [
@@ -4969,7 +4969,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install test-cli --bash __test-cli_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install test-cli --bash __test-cli_bash_complete --fish __test-cli_bash_complete"
   },
   "tsup": {
     "entry": [
@@ -5174,7 +5174,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install test --bash __test_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install test --bash __test_bash_complete --fish __test_bash_complete"
   },
   "tsup": {
     "entry": [
@@ -5556,7 +5556,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install test-cli --bash __test-cli_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install test-cli --bash __test-cli_bash_complete --fish __test-cli_bash_complete"
   },
   "tsup": {
     "entry": [
@@ -5762,7 +5762,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install test --bash __test_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install test --bash __test_bash_complete --fish __test_bash_complete"
   },
   "tsup": {
     "entry": [
@@ -5968,7 +5968,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install @org/test-cli --bash __@org/test-cli_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install @org/test-cli --bash __@org/test-cli_bash_complete --fish __@org/test-cli_bash_complete"
   },
   "tsup": {
     "entry": [
@@ -6174,7 +6174,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install test-cli --bash __test-cli_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install test-cli --bash __test-cli_bash_complete --fish __test-cli_bash_complete"
   },
   "tsup": {
     "entry": [
@@ -6380,7 +6380,7 @@ dist
     "prebuild": "tsc -p src/tsconfig.json",
     "build": "tsup --silent",
     "prepublishOnly": "npm run build",
-    "postinstall": "npx @stricli/auto-complete@latest install test --bash __test_bash_complete"
+    "postinstall": "npx @stricli/auto-complete@latest install test --bash __test_bash_complete --fish __test_bash_complete"
   },
   "tsup": {
     "entry": [
