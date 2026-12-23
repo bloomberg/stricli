@@ -1320,6 +1320,23 @@ describe("run", () => {
         expect(info).to.have.deep.property("unprocessedInputs", []);
     });
 
+    it("reports a command diagnostic without a prototype", async () => {
+        const command = buildCommand({
+            func() {
+                // eslint-disable-next-line @typescript-eslint/only-throw-error
+                throw { __proto__: null, message: "Unable to load command" };
+            },
+            parameters: { flags: {} },
+            docs: { brief: "basic command" },
+        });
+        const app = buildApplication(command, { name: "cli" });
+
+        const result = await runWithInputs(app, [], { colorDepth: void 0 });
+
+        expect(result.stderr).to.equal("Command failed, Unable to load command\n");
+        expect(result.exitCode).to.equal(ExitCode.CommandRunError);
+    });
+
     it("loads text for context locale", async () => {
         // GIVEN
         const command = buildBasicCommand();
