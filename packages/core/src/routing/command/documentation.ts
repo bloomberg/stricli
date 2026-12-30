@@ -8,6 +8,7 @@ import { formatUsageLineForParameters } from "../../parameter/formatting";
 import { formatDocumentationForPositionalParameters } from "../../parameter/positional/formatting";
 import type { CommandParameters } from "../../parameter/types";
 import type { HelpFormattingArguments } from "../types";
+import { generateOrderedHelpLines, type HelpSections } from "../help-layout";
 
 export interface CustomUsage {
     readonly input: string;
@@ -40,48 +41,74 @@ export function* generateCommandHelpLines(
     const { brief, fullDescription, customUsage } = docs;
     const { headers } = args.text;
     const prefix = args.prefix.join(" ");
-    yield args.ansiColor ? `\x1B[4m${headers.usage}\x1B[24m` : headers.usage;
+
+    // Generate the usage section.
+    const usageLines: string[] = [args.ansiColor ? `\x1B[4m${headers.usage}\x1B[24m` : headers.usage];
+
     if (customUsage) {
         for (const usage of customUsage) {
             if (typeof usage === "string") {
-                yield `  ${prefix} ${usage}`;
+                usageLines.push(`  ${prefix} ${usage}`);
             } else {
                 const brief = args.ansiColor ? `\x1B[3m${usage.brief}\x1B[23m` : usage.brief;
-                yield `  ${prefix} ${usage.input}\n    ${brief}`;
+
+                usageLines.push(`  ${prefix} ${usage.input}\n    ${brief}`);
             }
         }
     } else {
-        yield `  ${formatUsageLineForParameters(parameters, args)}`;
+        usageLines.push(`  ${formatUsageLineForParameters(parameters, args)}`);
     }
+
     for (const line of generateUsageLinesForAdditionalFlags(
         args.additionalFlags,
         args.includeHidden,
         args.config.caseStyle,
         args.config.useAliasInUsageLine,
     )) {
-        yield `  ${prefix} ${line}`;
+        usageLines.push(`  ${prefix} ${line}`);
     }
-    yield "";
-    yield fullDescription ?? brief;
+
+    const sections: HelpSections = {
+        usage: usageLines,
+        description: [fullDescription ?? brief],
+    };
+
+    // Generate the aliases section, when applicable.
     if (args.aliases && args.aliases.length > 0) {
         const aliasPrefix = args.prefix.slice(0, -1).join(" ");
-        yield "";
-        yield args.ansiColor ? `\x1B[4m${headers.aliases}\x1B[24m` : headers.aliases;
-        for (const alias of args.aliases) {
-            yield `  ${aliasPrefix} ${alias}`;
-        }
+
+        sections.aliases = [
+            args.ansiColor ? `\x1B[4m${headers.aliases}\x1B[24m` : headers.aliases,
+
+            ...args.aliases.map((alias) => `  ${aliasPrefix} ${alias}`),
+        ];
     }
-    yield "";
-    yield args.ansiColor ? `\x1B[4m${headers.flags}\x1B[24m` : headers.flags;
+
+    // Generate the flags section.
+    const flagLines: string[] = [args.ansiColor ? `\x1B[4m${headers.flags}\x1B[24m` : headers.flags];
+
     for (const line of formatDocumentationForFlagParameters(parameters.flags ?? {}, parameters.aliases ?? {}, args)) {
-        yield `  ${line}`;
+        flagLines.push(`  ${line}`);
     }
-    const positional = parameters.positional ?? { kind: "tuple", parameters: [] };
+
+    sections.flags = flagLines;
+
+    // Generate the arguments section, when applicable.
+    const positional = parameters.positional ?? {
+        kind: "tuple",
+        parameters: [],
+    };
+
     if (positional.kind === "array" || positional.parameters.length > 0) {
-        yield "";
-        yield args.ansiColor ? `\x1B[4m${headers.arguments}\x1B[24m` : headers.arguments;
+        const argumentLines: string[] = [args.ansiColor ? `\x1B[4m${headers.arguments}\x1B[24m` : headers.arguments];
+
         for (const line of formatDocumentationForPositionalParameters(positional, args)) {
-            yield `  ${line}`;
+            argumentLines.push(`  ${line}`);
         }
+
+        sections.arguments = argumentLines;
     }
+
+    // Emit the generated sections in the configured order.
+    yield* generateOrderedHelpLines(sections, args.helpSectionOrder);
 }

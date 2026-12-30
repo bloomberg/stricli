@@ -5,6 +5,7 @@ import { withDefaultFormattingConfiguration } from "./parameter/formatting";
 import { defaultTextLoader, type ApplicationText } from "./text";
 import { convertCamelCaseToKebabCase } from "./util/case-style";
 import type { DamerauLevenshteinOptions } from "./util/distance";
+import { validateHelpSectionOrder, type HelpSection } from "./routing/help-layout";
 
 /**
  * Methods to determine application version information for `--version` flag or latest version check.
@@ -256,6 +257,13 @@ export interface ApplicationConfiguration {
      * If unspecified, the exit code will default to 1 when a command function throws some value.
      */
     readonly determineExitCode?: (exc: unknown) => number;
+    /**
+     * Controls the order of sections in help text.
+     * Each supported section must appear exactly once.
+     * Sections that do not apply to a routing target
+     * are omitted from its help text.
+     */
+    readonly helpSectionOrder?: readonly HelpSection[];
 }
 
 /**
@@ -263,7 +271,7 @@ export interface ApplicationConfiguration {
  */
 export type PartialApplicationConfiguration = Pick<
     ApplicationConfiguration,
-    "name" | "versionInfo" | "determineExitCode"
+    "name" | "versionInfo" | "determineExitCode" | "helpSectionOrder"
 > & {
     [K in "scanner" | "documentation" | "completion" | "localization"]?: Partial<ApplicationConfiguration[K]>;
 };
@@ -310,6 +318,11 @@ export function withDefaults(config: PartialApplicationConfiguration): Applicati
     const localizationConfig: LocalizationConfiguration = text ? { text } : { defaultLocale, loadText };
     return {
         ...config,
+        ...(config.helpSectionOrder === undefined
+            ? {}
+            : {
+                  helpSectionOrder: validateHelpSectionOrder(config.helpSectionOrder),
+              }),
         scanner: scannerConfig,
         completion: completionConfig,
         documentation: documentationConfig,

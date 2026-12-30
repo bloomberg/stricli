@@ -6,6 +6,7 @@ import type { UsageFormattingArguments } from "../parameter/formatting";
 import type { DocumentationText } from "../text";
 import type { Command } from "./command/types";
 import type { RouteMap } from "./route-map/types";
+import type { HelpSection } from "./help-layout";
 
 export interface HelpFormattingArguments extends UsageFormattingArguments {
     readonly text: DocumentationText;
@@ -13,6 +14,7 @@ export interface HelpFormattingArguments extends UsageFormattingArguments {
     readonly includeArgumentEscapeSequenceFlag: boolean;
     readonly includeHidden: boolean;
     readonly aliases?: readonly string[];
+    readonly helpSectionOrder?: readonly HelpSection[];
 }
 
 export interface DocumentedTarget {

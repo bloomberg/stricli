@@ -10,6 +10,7 @@ import {
     formatDocumentationForFlagParameters,
     generateUsageLinesForAdditionalFlags,
 } from "../../parameter/flag/formatting";
+import { generateOrderedHelpLines, type HelpSections } from "../help-layout";
 
 /**
  * Help documentation for route map.
@@ -58,66 +59,97 @@ export function* generateRouteMapHelpLines<CONTEXT extends CommandContext>(
     const { brief, fullDescription } = docs;
     const hiddenRoutes = getHiddenRouteNames(docs);
     const { headers } = args.text;
-    yield args.ansiColor ? `\x1B[4m${headers.usage}\x1B[24m` : headers.usage;
+
+    // Generate the usage section.
+    const usageLines: string[] = [args.ansiColor ? `\x1B[4m${headers.usage}\x1B[24m` : headers.usage];
+
     for (const [name, route] of Object.entries(routes)) {
         if (!hiddenRoutes.has(name) || args.includeHidden) {
             const externalRouteName =
                 args.config.caseStyle === "convert-camel-to-kebab" ? convertCamelCaseToKebabCase(name) : name;
-            yield `  ${route.formatUsageLine({
-                ...args,
-                prefix: [...args.prefix, externalRouteName],
-            })}`;
+
+            usageLines.push(
+                `  ${route.formatUsageLine({
+                    ...args,
+                    prefix: [...args.prefix, externalRouteName],
+                })}`,
+            );
         }
     }
+
     const prefix = args.prefix.join(" ");
+
     for (const line of generateUsageLinesForAdditionalFlags(
         args.additionalFlags,
         args.includeHidden,
         args.config.caseStyle,
         args.config.useAliasInUsageLine,
     )) {
-        yield `  ${prefix} ${line}`;
+        usageLines.push(`  ${prefix} ${line}`);
     }
-    yield "";
-    yield fullDescription ?? brief;
+
+    const sections: HelpSections = {
+        usage: usageLines,
+        description: [fullDescription ?? brief],
+    };
+
+    // Generate aliases, when applicable.
     if (args.aliases && args.aliases.length > 0) {
         const aliasPrefix = args.prefix.slice(0, -1).join(" ");
-        yield "";
-        yield args.ansiColor ? `\x1B[4m${headers.aliases}\x1B[24m` : headers.aliases;
-        for (const alias of args.aliases) {
-            yield `  ${aliasPrefix} ${alias}`;
-        }
+
+        sections.aliases = [
+            args.ansiColor ? `\x1B[4m${headers.aliases}\x1B[24m` : headers.aliases,
+
+            ...args.aliases.map((alias) => `  ${aliasPrefix} ${alias}`),
+        ];
     }
-    yield "";
-    yield args.ansiColor ? `\x1B[4m${headers.flags}\x1B[24m` : headers.flags;
-    // Print "empty" parameters to document built-in flags
+
+    // Generate the flags section.
+    const flagLines: string[] = [args.ansiColor ? `\x1B[4m${headers.flags}\x1B[24m` : headers.flags];
+
+    // Print built-in flags.
     for (const line of formatDocumentationForFlagParameters({}, {}, args)) {
-        yield `  ${line}`;
+        flagLines.push(`  ${line}`);
     }
-    yield "";
-    yield args.ansiColor ? `\x1B[4m${headers.commands}\x1B[24m` : headers.commands;
+
+    sections.flags = flagLines;
+
+    // Generate the commands section.
+    const commandLines: string[] = [args.ansiColor ? `\x1B[4m${headers.commands}\x1B[24m` : headers.commands];
+
     const visibleRoutes = Object.entries(routes).filter(([name]) => !hiddenRoutes.has(name) || args.includeHidden);
+
     const rows = visibleRoutes.map<FormattedRow>(([internalRouteName, route]) => {
         const externalRouteName = formatForDisplay(internalRouteName, args.config.caseStyle);
+
         return {
             routeName: externalRouteName,
             brief: route.brief,
             hidden: hiddenRoutes.has(internalRouteName),
         };
     });
+
     const formattedRows = formatRowsWithColumns(
         rows.map((row) => {
             if (!args.ansiColor) {
                 return [row.routeName, row.brief];
             }
+
             return [
                 row.hidden ? `\x1B[2m${row.routeName}\x1B[22m` : `\x1B[1m${row.routeName}\x1B[22m`,
+
                 row.hidden ? `\x1B[2;3m${row.brief}\x1B[22;23m` : `\x1B[;;3m${row.brief}\x1B[;;;23m`,
             ];
         }),
         ["  "],
     );
+
     for (const line of formattedRows) {
-        yield `  ${line}`;
+        commandLines.push(`  ${line}`);
     }
+
+    sections.commands = commandLines;
+
+    // Emit sections in the configured order.
+    yield* generateOrderedHelpLines(sections, args.helpSectionOrder);
 }

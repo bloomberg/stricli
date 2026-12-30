@@ -67,6 +67,8 @@ export function help<CONTEXT extends CommandContext>({
                         aliases: result.aliases[formatting.caseStyle],
                         text,
                         ansiColor: ansiColorByStream.stdout,
+
+                        helpSectionOrder: app.config.helpSectionOrder,
                     }),
                 );
             },
