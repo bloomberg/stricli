@@ -336,4 +336,37 @@ describe("generateHelpTextForAllCommands", () => {
         // THEN
         expect(documentedCommands).toMatchSnapshot();
     });
+    it("respects custom help section ordering", () => {
+        // GIVEN
+        const command = buildCommand({
+            loader: async () => {
+                return {
+                    default: (flags: Record<string, never>) => {},
+                };
+            },
+            parameters: {
+                positional: {
+                    kind: "tuple",
+                    parameters: [],
+                },
+                flags: {},
+            },
+            docs: {
+                brief: "command brief",
+            },
+        });
+
+        const app = buildApplication(command, {
+            name: "cli",
+            helpSectionOrder: ["description", "usage", "aliases", "flags", "arguments", "commands"],
+        });
+
+        // WHEN
+        const documentedCommands = generateHelpTextForAllCommands(app);
+
+        // THEN
+        expect(documentedCommands).toHaveLength(1);
+
+        expect(documentedCommands[0]?.[1]).toMatch(/^command brief\n\nUSAGE\n/);
+    });
 });

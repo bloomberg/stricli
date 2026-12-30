@@ -6,6 +6,7 @@ import type { CommandContext, StricliDynamicCommandContext } from "./context";
 
 export { buildApplication } from "./application/builder";
 export { generateHelpTextForAllCommands } from "./application/documentation";
+export type { HelpSection } from "./routing/help-layout";
 export type { DocumentedCommand } from "./application/documentation";
 export type { ApplicationFlagFunction, LifecycleHooks, StricliIntegration } from "./application/integration";
 export { complete } from "./application/integrations/complete";

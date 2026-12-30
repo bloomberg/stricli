@@ -78,6 +78,8 @@ export function generateHelpTextForAllCommands(
                 aliases,
                 text,
                 ansiColor: false,
+
+                helpSectionOrder: config.helpSectionOrder,
             }),
         ];
     });
